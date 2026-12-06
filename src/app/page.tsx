@@ -8,6 +8,9 @@ import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { toast } from 'sonner';
 import GuideModal, { shouldShowGuide } from './components/GuideModal';
 import CalendarSettings from './components/CalendarSettings';
+import ScrollReveal from './components/motion/ScrollReveal';
+import ScrollProgressBar from './components/motion/ScrollProgressBar';
+import BackToTopButton from './components/motion/BackToTopButton';
 
 
 import dynamic from 'next/dynamic';
@@ -99,6 +102,12 @@ export default function Page() {
 
   // Navigation Tab state
   const [activeTab, setActiveTab] = useState<NavTab>('focus');
+  // Switching tabs starts the new view from the top so its scroll reveal plays in order
+  const isFirstTabRender = useRef(true);
+  useEffect(() => {
+    if (isFirstTabRender.current) { isFirstTabRender.current = false; return; }
+    window.scrollTo({ top: 0 });
+  }, [activeTab]);
 
   // Firebase auth & loading state
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -864,6 +873,9 @@ export default function Page() {
 
         <GuideModal isOpen={guideOpen} onClose={() => setGuideOpen(false)} />
 
+        <ScrollProgressBar />
+        <BackToTopButton />
+
         {/* Sticky Navbar */}
         <Navbar
           user={currentUser}
@@ -902,6 +914,7 @@ export default function Page() {
 
             {/* Tab Views */}
             <ErrorBoundary key={activeTab} fallbackMessage="An error occurred in this view. Please try again or refresh the page.">
+            <ScrollReveal key={activeTab} className="space-y-6">
             {activeTab === 'focus' && (
               <DailyFocusView
                 habits={habits}
@@ -1143,6 +1156,7 @@ export default function Page() {
                 />
               </div>
             )}
+            </ScrollReveal>
             </ErrorBoundary>
           </div>
 

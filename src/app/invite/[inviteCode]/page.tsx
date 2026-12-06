@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { ref, get, child, set } from 'firebase/database';
+import { ref, get, child, set, runTransaction } from 'firebase/database';
 import { auth, database } from '../../../../lib/firebase';
 import { CheckCircle2, Users, AlertTriangle } from 'lucide-react';
 import { Space, SpaceInvite } from '../../../../lib/spaceTypes';
@@ -122,35 +122,36 @@ export default function InvitePage() {
       let verStatus: 'verified' | 'pending' = 'pending';
 
       if (cleanOrgId) {
-        const rosterSnap = await get(child(ref(database), `spaceRosters/${space.id}/${cleanOrgId}`));
-        if (rosterSnap.exists()) {
+        // Only the ID and role of a roster entry are readable by joiners (names/emails stay private)
+        const rosterIdSnap = await get(child(ref(database), `spaceRosters/${space.id}/${cleanOrgId}/id`));
+        if (rosterIdSnap.exists()) {
           isVerified = true;
           verStatus = 'verified';
-          const rosterData = rosterSnap.val();
-          if (rosterData.roleId) defaultRoleId = rosterData.roleId;
+          const rosterRoleSnap = await get(child(ref(database), `spaceRosters/${space.id}/${cleanOrgId}/roleId`));
+          if (rosterRoleSnap.exists() && rosterRoleSnap.val()) defaultRoleId = rosterRoleSnap.val();
         }
       }
 
       // Add user to space
-      const newMember = {
+      // inviteCode lets the security rules confirm this join came from a real invite.
+      // Firebase rejects `undefined` values, so orgId is only added when present.
+      const newMember: Record<string, unknown> = {
         spaceId: space.id,
         userId: user.uid,
         roleId: defaultRoleId,
         role: 'member',
-        orgId: cleanOrgId || undefined,
+        inviteCode,
         verified: isVerified,
         verificationStatus: verStatus,
         joinedAt: now,
       };
-      
-      // Update invite uses
-      const updatedInvite = {
-        ...inviteData,
-        uses: (inviteData.uses || 0) + 1
-      };
+      if (cleanOrgId) newMember.orgId = cleanOrgId;
 
       await set(ref(database, `spaceMembers/${space.id}_${user.uid}`), newMember);
-      await set(ref(database, `spaceInvites/${inviteData.id}`), updatedInvite);
+
+      // Count the use on the invite itself (stored under its code). A failure here must not undo the join.
+      await runTransaction(ref(database, `spaceInvites/${inviteCode}/uses`), (uses) => (uses || 0) + 1)
+        .catch((err) => console.warn('Could not update invite usage count:', err));
 
       await logAuditEvent(
         space.id,

@@ -1,11 +1,13 @@
 import React from 'react';
 import { Target, Users, Sparkles } from 'lucide-react';
+import ScrollReveal from '../components/motion/ScrollReveal';
+import ScrollProgressBar from '../components/motion/ScrollProgressBar';
 
 export default function AboutPage() {
   return (
     <div className="min-h-screen bg-slate-50">
+      <ScrollProgressBar />
       <div className="bg-slate-900 py-24 text-center px-4 relative overflow-hidden">
-        <div className="absolute inset-0 bg-[url('/noise.png')] opacity-20 mix-blend-overlay"></div>
         <div className="relative z-10">
           <h1 className="text-5xl font-black text-white mb-6 tracking-tight">About HabitBloom</h1>
           <p className="text-xl text-slate-300 max-w-2xl mx-auto font-medium">
@@ -14,7 +16,7 @@ export default function AboutPage() {
         </div>
       </div>
 
-      <div className="max-w-4xl mx-auto py-16 px-4">
+      <ScrollReveal className="max-w-4xl mx-auto py-16 px-4">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
           <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm text-center">
             <div className="w-16 h-16 bg-indigo-50 text-indigo-600 rounded-2xl mx-auto flex items-center justify-center mb-6">
@@ -54,7 +56,7 @@ export default function AboutPage() {
             Get Early Access
           </button>
         </div>
-      </div>
+      </ScrollReveal>
     </div>
   );
 }

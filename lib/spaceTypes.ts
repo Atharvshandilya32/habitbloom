@@ -61,6 +61,7 @@ export interface SpaceMember {
   orgId?: string; // e.g. Admission Number, Employee ID, Member ID
   verified?: boolean;
   verificationStatus?: 'verified' | 'pending' | 'rejected' | 'unverified';
+  inviteCode?: string; // invite used to join; checked by the database rules
 }
 
 export interface SpaceInvite {

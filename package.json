@@ -5,13 +5,13 @@
   "scripts": {
     "dev": "next dev -p 4028",
     "build": "next build",
-    "start": "next dev -p 4028",
+    "start": "next start",
     "lint": "next lint",
     "lint:fix": "next lint --fix",
     "format": "prettier --write \"src/**/*.{ts,tsx,css,md,json}\"",
     "serve": "next start",
     "type-check": "tsc --noEmit",
-    "test": "npx tsx __tests__/domain.test.ts && npx tsx __tests__/analyticsUtils.test.ts && npx vitest run __tests__/login.test.tsx"
+    "test": "tsx __tests__/domain.test.ts && tsx __tests__/analyticsUtils.test.ts && tsx __tests__/masterFeatures.test.ts && vitest run __tests__/login.test.tsx"
   },
   "dependencies": {
     "@dhiwise/component-tagger": "^1.0.15",
@@ -57,6 +57,7 @@
     "prettier": "^3.5.3",
     "tailwindcss": "3.4.6",
     "tailwindcss-animate": "^1.0.7",
+    "tsx": "^4.21.0",
     "typescript": "^5",
     "vitest": "^1.6.0"
   }

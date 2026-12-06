@@ -37,6 +37,9 @@ jobs:
       - name: ESLint Code Quality Inspection
         run: npm run lint
 
+      - name: Unit Tests
+        run: npm test
+
       - name: Production Bundle Verification
         run: npm run build
         env:

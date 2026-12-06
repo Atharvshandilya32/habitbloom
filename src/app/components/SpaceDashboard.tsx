@@ -2,7 +2,7 @@ import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { Space, SpaceAnnouncement, SpaceHabitTemplate, SpaceChallenge, SpaceChallengeType, CustomRole } from '../../../lib/spaceTypes';
 import { hasPermission } from '../../../lib/spacePermissions';
 import { getSpaceUILabels } from '../../../lib/spaceUILabels';
-import { ref, onValue, set, remove } from 'firebase/database';
+import { ref, onValue, set, remove, update } from 'firebase/database';
 import { database } from '../../../lib/firebase';
 import { Habit } from '../../../lib/habitTypes';
 import { ArrowLeft, Users, Trophy, Target, Settings, Link as LinkIcon, Megaphone, BarChart3, BrainCircuit, Activity } from 'lucide-react';
@@ -139,12 +139,11 @@ export default function SpaceDashboard({
   const handleJoinChallenge = (challengeId: string) => {
     const challenge = challenges.find(c => c.id === challengeId);
     if (!challenge) return;
-    const updated = {
-      ...challenge,
-      participants: [...(challenge.participants || []), currentUserId]
-    };
+    const participants = challenge.participants || [];
+    if (participants.includes(currentUserId)) return;
     if (database) {
-      set(ref(database, `spaces/${space.id}/challenges/${challengeId}`), updated)
+      // Members may only touch the participants list, not the rest of the challenge
+      set(ref(database, `spaces/${space.id}/challenges/${challengeId}/participants`), [...participants, currentUserId])
         .catch(() => toast.error("Failed to join challenge."));
     }
   };
@@ -445,10 +444,10 @@ export default function SpaceDashboard({
         initialTab={settingsInitialTab}
         onSave={(updates) => {
           if (database) {
-            set(ref(database, `spaces/${space.id}`), {
-              ...space,
-              ...updates
-            }).catch(() => toast.error("Failed to save space settings."));
+            // update() only touches the changed fields, so announcements/challenges added
+            // since this screen loaded are not overwritten with a stale copy
+            update(ref(database, `spaces/${space.id}`), updates)
+              .catch(() => toast.error("Failed to save space settings."));
           }
         }}
       />

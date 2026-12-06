@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring } from 'framer-motion';
 import { ArrowUp } from 'lucide-react';
+import { scrollToTop } from './SmoothScroll';
 
 const SHOW_AFTER_PX = 600;
 
@@ -21,7 +22,7 @@ export default function BackToTopButton() {
         <motion.button
           type="button"
           aria-label="Back to top"
-          onClick={() => window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' })}
+          onClick={() => scrollToTop()}
           initial={{ opacity: 0, scale: 0.6, y: 16 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.6, y: 16 }}

@@ -12,6 +12,7 @@ import ScrollReveal from './components/motion/ScrollReveal';
 import ScrollProgressBar from './components/motion/ScrollProgressBar';
 import BackToTopButton from './components/motion/BackToTopButton';
 import DepthBackground from './components/motion/DepthBackground';
+import { scrollToTop } from './components/motion/SmoothScroll';
 
 
 import dynamic from 'next/dynamic';
@@ -107,7 +108,7 @@ export default function Page() {
   const isFirstTabRender = useRef(true);
   useEffect(() => {
     if (isFirstTabRender.current) { isFirstTabRender.current = false; return; }
-    window.scrollTo({ top: 0 });
+    scrollToTop({ immediate: true });
   }, [activeTab]);
 
   // Firebase auth & loading state

@@ -8,6 +8,11 @@ import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { toast } from 'sonner';
 import GuideModal, { shouldShowGuide } from './components/GuideModal';
 import CalendarSettings from './components/CalendarSettings';
+import ScrollReveal from './components/motion/ScrollReveal';
+import ScrollProgressBar from './components/motion/ScrollProgressBar';
+import BackToTopButton from './components/motion/BackToTopButton';
+import DepthBackground from './components/motion/DepthBackground';
+import { scrollToTop } from './components/motion/SmoothScroll';
 
 
 import dynamic from 'next/dynamic';
@@ -99,6 +104,12 @@ export default function Page() {
 
   // Navigation Tab state
   const [activeTab, setActiveTab] = useState<NavTab>('focus');
+  // Switching tabs starts the new view from the top so its scroll reveal plays in order
+  const isFirstTabRender = useRef(true);
+  useEffect(() => {
+    if (isFirstTabRender.current) { isFirstTabRender.current = false; return; }
+    scrollToTop({ immediate: true });
+  }, [activeTab]);
 
   // Firebase auth & loading state
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -817,7 +828,7 @@ export default function Page() {
   }
 
   return (
-    <MotionConfig reducedMotion="always">
+    <MotionConfig reducedMotion="user">
       <>
         <AuthModal 
           isOpen={authModalOpen} 
@@ -864,6 +875,10 @@ export default function Page() {
 
         <GuideModal isOpen={guideOpen} onClose={() => setGuideOpen(false)} />
 
+        <DepthBackground />
+        <ScrollProgressBar />
+        <BackToTopButton />
+
         {/* Sticky Navbar */}
         <Navbar
           user={currentUser}
@@ -877,7 +892,7 @@ export default function Page() {
           onOpenAuthModal={() => setAuthModalOpen(true)}
         />
 
-        <main className="min-h-screen bg-slate-50 dark:bg-black p-4 sm:p-6 text-slate-950 dark:text-slate-50 pb-20">
+        <main className="min-h-screen p-4 sm:p-6 text-slate-950 dark:text-slate-50 pb-20">
           <h1 className="sr-only">HabitBloom – SaaS Habit Tracker & Productivity Operating System</h1>
 
           {isOffline && (
@@ -902,6 +917,7 @@ export default function Page() {
 
             {/* Tab Views */}
             <ErrorBoundary key={activeTab} fallbackMessage="An error occurred in this view. Please try again or refresh the page.">
+            <ScrollReveal key={activeTab} className="space-y-6">
             {activeTab === 'focus' && (
               <DailyFocusView
                 habits={habits}
@@ -1143,25 +1159,8 @@ export default function Page() {
                 />
               </div>
             )}
+            </ScrollReveal>
             </ErrorBoundary>
-          </div>
-
-          {/* Product Hunt Featured Badge – social proof */}
-          <div className="flex justify-center py-6">
-            <a
-              href="https://www.producthunt.com/products/habitbloom-2?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-habitbloom-2"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-block max-w-full"
-            >
-              <img
-                alt="HabitBloom - Build the habits that build you. 🌱 | Product Hunt"
-                width="250"
-                height="54"
-                src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1235061&theme=light&t=1787978256952"
-                style={{ maxWidth: '100%', height: 'auto' }}
-              />
-            </a>
           </div>
         </main>
 

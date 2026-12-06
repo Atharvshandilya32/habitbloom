@@ -106,21 +106,25 @@ export default function SpaceChallenges({
   // Fetch all progress for leaderboard
   const [challengeProgress, setChallengeProgress] = useState<Record<string, Record<string, ChallengeProgress>>>({});
   React.useEffect(() => {
-    import('../../../../lib/firebase').then(({ database }) => {
-       if (database) {
-         import('firebase/database').then(({ ref, onValue }) => {
-           const unsubscribes = challenges.map(c => {
-             const progRef = ref(database, `spaceChallenges/${spaceId}/${c.id}/progress`);
-             return onValue(progRef, snap => {
-               if (snap.exists()) {
-                 setChallengeProgress(prev => ({ ...prev, [c.id]: snap.val() }));
-               }
-             });
-           });
-           return () => unsubscribes.forEach(unsub => unsub());
-         });
-       }
+    // The listeners are attached asynchronously, so keep them here and remove them
+    // in the effect cleanup (returning a cleanup from inside .then() is ignored by React).
+    let cancelled = false;
+    let unsubscribes: Array<() => void> = [];
+    Promise.all([import('../../../../lib/firebase'), import('firebase/database')]).then(([{ database }, { ref, onValue }]) => {
+      if (cancelled || !database) return;
+      unsubscribes = challenges.map(c => {
+        const progRef = ref(database, `spaceChallenges/${spaceId}/${c.id}/progress`);
+        return onValue(progRef, snap => {
+          if (snap.exists()) {
+            setChallengeProgress(prev => ({ ...prev, [c.id]: snap.val() }));
+          }
+        });
+      });
     });
+    return () => {
+      cancelled = true;
+      unsubscribes.forEach(unsub => unsub());
+    };
   }, [challenges, spaceId]);
 
   const handleToggleAnonymous = (challengeId: string) => {

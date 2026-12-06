@@ -11,27 +11,45 @@
         }
       }
     },
+    "analytics": {
+      "$uid": {
+        ".write": "$uid === auth.uid"
+      }
+    },
     "blocked": {
       "$uid": {
         ".read": "$uid === auth.uid",
         ".write": "$uid === auth.uid"
       }
     },
+    "directMessages": {
+      "$chatId": {
+        ".read": "auth != null && ($chatId.beginsWith(auth.uid + '_') || $chatId.endsWith('_' + auth.uid))",
+        "$messageId": {
+          ".write": "auth != null && !data.exists() && newData.child('receiverUid').isString() && newData.child('senderUid').val() === auth.uid && ($chatId === auth.uid + '_' + newData.child('receiverUid').val() || $chatId === newData.child('receiverUid').val() + '_' + auth.uid) && root.child('friends').child(newData.child('receiverUid').val()).child(auth.uid).exists() && !root.child('blocked').child(newData.child('receiverUid').val()).child(auth.uid).exists()",
+          "read": {
+            ".write": "auth != null && data.parent().child('receiverUid').val() === auth.uid && newData.val() === true"
+          }
+        }
+      }
+    },
     "friendRequests": {
       ".read": "auth != null && ((query.orderByChild == 'receiverUid' && query.equalTo == auth.uid) || (query.orderByChild == 'senderUid' && query.equalTo == auth.uid))",
-      ".indexOn": ["receiverUid", "senderUid"],
+      ".indexOn": [
+        "receiverUid",
+        "senderUid"
+      ],
       "$requestId": {
         ".read": "auth != null && (data.child('receiverUid').val() === auth.uid || data.child('senderUid').val() === auth.uid)",
-        ".write": "auth != null && (!data.exists() ? (newData.child('senderUid').val() === auth.uid || newData.child('receiverUid').val() === auth.uid) : (data.child('senderUid').val() === auth.uid || data.child('receiverUid').val() === auth.uid))"
+        ".write": "auth != null && (!data.exists() ? (newData.child('senderUid').val() === auth.uid && newData.child('receiverUid').isString() && $requestId === auth.uid + '_' + newData.child('receiverUid').val() && !root.child('blocked').child(newData.child('receiverUid').val()).child(auth.uid).exists()) : (data.child('senderUid').val() === auth.uid || data.child('receiverUid').val() === auth.uid))",
+        ".validate": "!data.exists() || (newData.child('senderUid').val() === data.child('senderUid').val() && newData.child('receiverUid').val() === data.child('receiverUid').val())"
       }
     },
     "friends": {
-      ".read": "auth != null",
       "$uid": {
-        ".read": "auth != null",
+        ".read": "$uid === auth.uid",
         "$friendUid": {
-          ".read": "auth != null",
-          ".write": "$uid === auth.uid || $friendUid === auth.uid"
+          ".write": "auth != null && ($uid === auth.uid || ($friendUid === auth.uid && (!newData.exists() || root.child('friendRequests').child($uid + '_' + auth.uid).child('receiverUid').val() === auth.uid)))"
         }
       }
     },
@@ -44,7 +62,10 @@
     "notifications": {
       "$uid": {
         ".read": "$uid === auth.uid",
-        ".write": "auth != null"
+        ".write": "$uid === auth.uid",
+        "$notificationId": {
+          ".write": "auth != null && !data.exists() && newData.child('senderUid').val() === auth.uid && newData.child('recipientUid').val() === $uid && !root.child('blocked').child($uid).child(auth.uid).exists()"
+        }
       }
     },
     "privacySettings": {
@@ -53,50 +74,87 @@
         ".write": "$uid === auth.uid"
       }
     },
+    "referrals": {
+      "$code": {
+        "$uid": {
+          ".write": "auth != null && $uid === auth.uid && !data.exists() && newData.child('uid').val() === auth.uid"
+        }
+      }
+    },
     "socialChallenges": {
       ".read": "auth != null",
       "$challengeId": {
         ".read": "auth != null",
-        ".write": "auth != null && (!data.exists() ? newData.child('createdBy').val() === auth.uid : (data.child('createdBy').val() === auth.uid || newData.child('participants').exists()))"
+        ".write": "auth != null && (!data.exists() ? newData.child('creatorUid').val() === auth.uid : data.child('creatorUid').val() === auth.uid)",
+        "participants": {
+          "$uid": {
+            ".write": "auth != null && $uid === auth.uid && data.parent().parent().exists()"
+          }
+        }
       }
     },
     "socialProfiles": {
       ".read": "auth != null",
-      ".indexOn": ["totalXP", "currentStreak", "completedHabitsCount", "hbId", "displayName", "username"],
+      ".indexOn": [
+        "totalXP",
+        "currentStreak",
+        "completedHabitsCount",
+        "hbId",
+        "displayName",
+        "username"
+      ],
       "$uid": {
         ".read": "auth != null",
-        ".write": "$uid === auth.uid"
+        ".write": "$uid === auth.uid",
+        "friendCount": {
+          ".write": "auth != null && newData.isNumber() && (newData.val() === (data.exists() ? data.val() : 0) + 1 || newData.val() === (data.exists() && data.val() > 0 ? data.val() - 1 : 0))"
+        }
+      }
+    },
+    "spaceAuditLogs": {
+      "$spaceId": {
+        ".read": "auth != null && (root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid || (root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').isString() && root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val() !== '' && root.child('spaceRoles').child($spaceId).child(root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val()).child('permissions').child('viewAnalytics').val() === true))",
+        "$logId": {
+          ".write": "auth != null && !data.exists() && root.child('spaceMembers').child($spaceId + '_' + auth.uid).exists()"
+        }
       }
     },
     "spaceChallenges": {
       "$spaceId": {
         ".read": "auth != null && root.child('spaceMembers').child($spaceId + '_' + auth.uid).exists()",
-        ".write": "auth != null && root.child('spaceMembers').child($spaceId + '_' + auth.uid).exists()"
-      }
-    },
-    "spaceAuditLogs": {
-      "$spaceId": {
-        ".read": "auth != null && (root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid || root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val() === 'admin')",
-        "$logId": {
-          ".read": "auth != null && (root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid || root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val() === 'admin')",
-          ".write": "auth != null && !data.exists() && root.child('spaceMembers').child($spaceId + '_' + auth.uid).exists()"
+        ".write": "auth != null && root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid",
+        "$challengeId": {
+          "progress": {
+            "$uid": {
+              ".write": "auth != null && $uid === auth.uid && root.child('spaceMembers').child($spaceId + '_' + auth.uid).exists()"
+            }
+          }
         }
       }
     },
     "spaceInvites": {
       ".read": "auth != null && query.orderByChild == 'spaceId' && root.child('spaceMembers').child(query.equalTo + '_' + auth.uid).exists()",
-      ".indexOn": ["spaceId"],
+      ".indexOn": [
+        "spaceId"
+      ],
       "$inviteCode": {
         ".read": "auth != null",
-        ".write": "auth != null && (root.child('spaces').child(newData.exists() ? newData.child('spaceId').val() : data.child('spaceId').val()).child('createdBy').val() === auth.uid || root.child('spaceMembers').child((newData.exists() ? newData.child('spaceId').val() : data.child('spaceId').val()) + '_' + auth.uid).child('roleId').val() === 'admin')"
+        ".write": "auth != null && (!data.exists() || (root.child('spaces').child(data.child('spaceId').val()).child('createdBy').val() === auth.uid || (root.child('spaceMembers').child(data.child('spaceId').val() + '_' + auth.uid).child('roleId').isString() && root.child('spaceMembers').child(data.child('spaceId').val() + '_' + auth.uid).child('roleId').val() !== '' && root.child('spaceRoles').child(data.child('spaceId').val()).child(root.child('spaceMembers').child(data.child('spaceId').val() + '_' + auth.uid).child('roleId').val()).child('permissions').child('inviteMembers').val() === true))) && (!newData.exists() || (root.child('spaces').child(newData.child('spaceId').val()).child('createdBy').val() === auth.uid || (root.child('spaceMembers').child(newData.child('spaceId').val() + '_' + auth.uid).child('roleId').isString() && root.child('spaceMembers').child(newData.child('spaceId').val() + '_' + auth.uid).child('roleId').val() !== '' && root.child('spaceRoles').child(newData.child('spaceId').val()).child(root.child('spaceMembers').child(newData.child('spaceId').val() + '_' + auth.uid).child('roleId').val()).child('permissions').child('inviteMembers').val() === true)))",
+        "uses": {
+          ".write": "auth != null && data.parent().exists() && newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1"
+        }
       }
     },
     "spaceMembers": {
       ".read": "auth != null && ((query.orderByChild == 'userId' && query.equalTo == auth.uid) || (query.orderByChild == 'spaceId' && root.child('spaceMembers').child(query.equalTo + '_' + auth.uid).exists()))",
-      ".indexOn": ["userId", "spaceId"],
+      ".indexOn": [
+        "userId",
+        "spaceId"
+      ],
       "$memberKey": {
         ".read": "auth != null && (data.child('userId').val() === auth.uid || root.child('spaceMembers').child(data.child('spaceId').val() + '_' + auth.uid).exists())",
-        ".write": "auth != null && (!data.exists() ? (newData.child('userId').val() === auth.uid && (newData.child('roleId').val() === 'member' || root.child('spaces').child(newData.child('spaceId').val()).child('createdBy').val() === auth.uid)) : (root.child('spaces').child(data.child('spaceId').val()).child('createdBy').val() === auth.uid || root.child('spaceMembers').child(data.child('spaceId').val() + '_' + auth.uid).child('roleId').val() === 'admin' || (data.child('userId').val() === auth.uid && !newData.exists())))"
+        ".write": "auth != null && (!data.exists() ? (newData.child('userId').val() === auth.uid && (root.child('spaces').child(newData.child('spaceId').val()).child('createdBy').val() === auth.uid || ((newData.child('inviteCode').isString() && root.child('spaceInvites').child(newData.child('inviteCode').val()).child('spaceId').val() === newData.child('spaceId').val()) && (newData.child('roleId').val() === '' || (newData.child('orgId').isString() && root.child('spaceRosters').child(newData.child('spaceId').val()).child(newData.child('orgId').val()).child('roleId').val() === newData.child('roleId').val()) || (root.child('spaceRoles').child(newData.child('spaceId').val()).child(newData.child('roleId').val()).exists() && root.child('spaceRoles').child(newData.child('spaceId').val()).child(newData.child('roleId').val()).child('permissions').child('manageMembers').val() !== true && root.child('spaceRoles').child(newData.child('spaceId').val()).child(newData.child('roleId').val()).child('permissions').child('manageRoles').val() !== true && root.child('spaceRoles').child(newData.child('spaceId').val()).child(newData.child('roleId').val()).child('permissions').child('createChallenges').val() !== true && root.child('spaceRoles').child(newData.child('spaceId').val()).child(newData.child('roleId').val()).child('permissions').child('sendAnnouncements').val() !== true && root.child('spaceRoles').child(newData.child('spaceId').val()).child(newData.child('roleId').val()).child('permissions').child('viewAnalytics').val() !== true && root.child('spaceRoles').child(newData.child('spaceId').val()).child(newData.child('roleId').val()).child('permissions').child('deleteSpace').val() !== true)) && ((newData.child('verified').val() !== true && newData.child('verificationStatus').val() !== 'verified') || (newData.child('orgId').isString() && root.child('spaceRosters').child(newData.child('spaceId').val()).child(newData.child('orgId').val()).exists())) && (!newData.child('role').exists() || newData.child('role').val() === 'member')))) : ((data.child('userId').val() === auth.uid && !newData.exists()) || (data.child('userId').val() === auth.uid ? root.child('spaces').child(data.child('spaceId').val()).child('createdBy').val() === auth.uid : (root.child('spaces').child(data.child('spaceId').val()).child('createdBy').val() === auth.uid || ((root.child('spaces').child(data.child('spaceId').val()).child('createdBy').val() === auth.uid || (root.child('spaceMembers').child(data.child('spaceId').val() + '_' + auth.uid).child('roleId').isString() && root.child('spaceMembers').child(data.child('spaceId').val() + '_' + auth.uid).child('roleId').val() !== '' && root.child('spaceRoles').child(data.child('spaceId').val()).child(root.child('spaceMembers').child(data.child('spaceId').val() + '_' + auth.uid).child('roleId').val()).child('permissions').child('manageMembers').val() === true)) && data.child('userId').val() !== root.child('spaces').child(data.child('spaceId').val()).child('createdBy').val() && (!newData.exists() || newData.child('roleId').val() === data.child('roleId').val() || (newData.child('roleId').val() !== '' && root.child('spaceRoles').child(data.child('spaceId').val()).child(newData.child('roleId').val()).child('permissions').child('manageRoles').val() !== true && root.child('spaceRoles').child(data.child('spaceId').val()).child(newData.child('roleId').val()).child('permissions').child('deleteSpace').val() !== true)))))))",
+        ".validate": "newData.child('spaceId').isString() && newData.child('userId').isString() && $memberKey === newData.child('spaceId').val() + '_' + newData.child('userId').val()"
       }
     },
     "spaceRoles": {
@@ -108,22 +166,61 @@
     },
     "spaceRosters": {
       "$spaceId": {
-        ".read": "auth != null && (root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid || root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val() === 'admin')",
-        ".write": "auth != null && (root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid || root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val() === 'admin')"
+        ".read": "auth != null && (root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid || (root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').isString() && root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val() !== '' && root.child('spaceRoles').child($spaceId).child(root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val()).child('permissions').child('manageMembers').val() === true))",
+        ".write": "auth != null && (root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid || (root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').isString() && root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val() !== '' && root.child('spaceRoles').child($spaceId).child(root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val()).child('permissions').child('manageMembers').val() === true))",
+        "$orgId": {
+          "id": {
+            ".read": "auth != null"
+          },
+          "roleId": {
+            ".read": "auth != null"
+          }
+        }
       }
     },
     "spaces": {
       "$spaceId": {
         ".read": "auth != null && root.child('spaceMembers').child($spaceId + '_' + auth.uid).exists()",
-        "name": { ".read": "auth != null" },
-        "description": { ".read": "auth != null" },
-        "type": { ".read": "auth != null" },
-        "branding": { ".read": "auth != null" },
-        "identityConfig": { ".read": "auth != null" },
-        ".write": "auth != null && (!data.exists() || data.child('createdBy').val() === auth.uid)"
+        ".write": "auth != null && (!data.exists() ? newData.child('createdBy').val() === auth.uid : data.child('createdBy').val() === auth.uid)",
+        "name": {
+          ".read": "auth != null",
+          ".write": "auth != null && data.exists() && (root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid || (root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').isString() && root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val() !== '' && root.child('spaceRoles').child($spaceId).child(root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val()).child('permissions').child('manageBranding').val() === true))"
+        },
+        "description": {
+          ".read": "auth != null",
+          ".write": "auth != null && (root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid || (root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').isString() && root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val() !== '' && root.child('spaceRoles').child($spaceId).child(root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val()).child('permissions').child('manageBranding').val() === true))"
+        },
+        "type": {
+          ".read": "auth != null"
+        },
+        "branding": {
+          ".read": "auth != null",
+          ".write": "auth != null && (root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid || (root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').isString() && root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val() !== '' && root.child('spaceRoles').child($spaceId).child(root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val()).child('permissions').child('manageBranding').val() === true))"
+        },
+        "identityConfig": {
+          ".read": "auth != null",
+          ".write": "auth != null && (root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid || (root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').isString() && root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val() !== '' && root.child('spaceRoles').child($spaceId).child(root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val()).child('permissions').child('manageBranding').val() === true))"
+        },
+        "announcements": {
+          "$announcementId": {
+            ".write": "auth != null && (root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid || (root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').isString() && root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val() !== '' && root.child('spaceRoles').child($spaceId).child(root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val()).child('permissions').child('sendAnnouncements').val() === true))"
+          }
+        },
+        "templates": {
+          "$templateId": {
+            ".write": "auth != null && (root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid || (root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').isString() && root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val() !== '' && root.child('spaceRoles').child($spaceId).child(root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val()).child('permissions').child('manageTemplates').val() === true))"
+          }
+        },
+        "challenges": {
+          "$challengeId": {
+            ".write": "auth != null && ((root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid || (root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').isString() && root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val() !== '' && root.child('spaceRoles').child($spaceId).child(root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val()).child('permissions').child('createChallenges').val() === true)) || (root.child('spaces').child($spaceId).child('createdBy').val() === auth.uid || (root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').isString() && root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val() !== '' && root.child('spaceRoles').child($spaceId).child(root.child('spaceMembers').child($spaceId + '_' + auth.uid).child('roleId').val()).child('permissions').child('editChallenges').val() === true)))",
+            "participants": {
+              ".write": "auth != null && root.child('spaceMembers').child($spaceId + '_' + auth.uid).exists()"
+            }
+          }
+        }
       }
     },
-
     "users": {
       "$uid": {
         ".read": "$uid === auth.uid",

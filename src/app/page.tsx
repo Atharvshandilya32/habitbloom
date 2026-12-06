@@ -11,6 +11,7 @@ import CalendarSettings from './components/CalendarSettings';
 import ScrollReveal from './components/motion/ScrollReveal';
 import ScrollProgressBar from './components/motion/ScrollProgressBar';
 import BackToTopButton from './components/motion/BackToTopButton';
+import DepthBackground from './components/motion/DepthBackground';
 
 
 import dynamic from 'next/dynamic';
@@ -826,7 +827,7 @@ export default function Page() {
   }
 
   return (
-    <MotionConfig reducedMotion="always">
+    <MotionConfig reducedMotion="user">
       <>
         <AuthModal 
           isOpen={authModalOpen} 
@@ -873,6 +874,7 @@ export default function Page() {
 
         <GuideModal isOpen={guideOpen} onClose={() => setGuideOpen(false)} />
 
+        <DepthBackground />
         <ScrollProgressBar />
         <BackToTopButton />
 
@@ -889,7 +891,7 @@ export default function Page() {
           onOpenAuthModal={() => setAuthModalOpen(true)}
         />
 
-        <main className="min-h-screen bg-slate-50 dark:bg-black p-4 sm:p-6 text-slate-950 dark:text-slate-50 pb-20">
+        <main className="min-h-screen p-4 sm:p-6 text-slate-950 dark:text-slate-50 pb-20">
           <h1 className="sr-only">HabitBloom – SaaS Habit Tracker & Productivity Operating System</h1>
 
           {isOffline && (

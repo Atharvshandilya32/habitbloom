@@ -2,10 +2,12 @@ import React from 'react';
 import { Target, Users, Sparkles } from 'lucide-react';
 import ScrollReveal from '../components/motion/ScrollReveal';
 import ScrollProgressBar from '../components/motion/ScrollProgressBar';
+import DepthBackground from '../components/motion/DepthBackground';
 
 export default function AboutPage() {
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen">
+      <DepthBackground />
       <ScrollProgressBar />
       <div className="bg-slate-900 py-24 text-center px-4 relative overflow-hidden">
         <div className="relative z-10">

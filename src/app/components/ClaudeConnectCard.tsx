@@ -27,6 +27,7 @@ async function sha256Hex(text: string): Promise<string> {
 
 export default function ClaudeConnectCard({ user }: { user: FirebaseUser | null }) {
   const [hasToken, setHasToken] = useState(false);
+  const [lastUsedAt, setLastUsedAt] = useState<number | null>(null);
   const [freshToken, setFreshToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -35,6 +36,9 @@ export default function ClaudeConnectCard({ user }: { user: FirebaseUser | null 
     get(ref(database, `users/${user.uid}/mcpTokenHash`))
       .then((snap) => setHasToken(snap.exists()))
       .catch(() => setHasToken(false));
+    get(ref(database, `users/${user.uid}/mcpTokenLastUsedAt`))
+      .then((snap) => setLastUsedAt(typeof snap.val() === 'number' ? snap.val() : null))
+      .catch(() => setLastUsedAt(null));
   }, [user]);
 
   const revokeExisting = async () => {
@@ -44,6 +48,8 @@ export default function ClaudeConnectCard({ user }: { user: FirebaseUser | null 
       await remove(ref(database, `mcpTokens/${snap.val()}`));
       await remove(ref(database, `users/${user.uid}/mcpTokenHash`));
     }
+    await remove(ref(database, `users/${user.uid}/mcpTokenLastUsedAt`)).catch(() => {});
+    setLastUsedAt(null);
   };
 
   const createToken = async () => {
@@ -107,6 +113,21 @@ export default function ClaudeConnectCard({ user }: { user: FirebaseUser | null 
         <code className="mx-1 px-1 rounded bg-white border border-violet-100">Authorization</code>
         with the value <code className="px-1 rounded bg-white border border-violet-100">Bearer &lt;your token&gt;</code>.
       </p>
+
+      <ul className="text-[11px] text-slate-600 leading-relaxed list-disc pl-4 space-y-0.5">
+        <li>Claude can read your habits, check-ins, streaks and journal entries.</li>
+        <li>It can log habits, add or edit habits, write journal entries, and delete a habit or entry after showing you what would be lost and getting your OK.</li>
+        <li>It can&apos;t see other users&apos; data, your account settings, or anything outside HabitBloom.</li>
+        <li>Disconnect any time below; the token stops working immediately.</li>
+      </ul>
+
+      {hasToken && (
+        <p className="text-[11px] text-slate-500">
+          {lastUsedAt
+            ? `Claude last connected ${new Date(lastUsedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.`
+            : 'Claude hasn’t connected with this token yet.'}
+        </p>
+      )}
 
       {MCP_URL && (
         <div className="flex items-center gap-2">

@@ -22,7 +22,7 @@ async function safely<T>(fn: () => Promise<T>) {
 
 export function buildServer(store: HabitStore): McpServer {
   const server = new McpServer(
-    { name: "habitbloom", title: "HabitBloom", version: "1.2.0" },
+    { name: "habitbloom", title: "HabitBloom", version: "1.3.0" },
     {
       instructions:
         "HabitBloom is the user's habit tracker. Each habit has a monthly goal (target number of completed days per month). " +

@@ -22,14 +22,15 @@ async function safely<T>(fn: () => Promise<T>) {
 
 export function buildServer(store: HabitStore): McpServer {
   const server = new McpServer(
-    { name: "habitbloom", title: "HabitBloom", version: "1.1.0" },
+    { name: "habitbloom", title: "HabitBloom", version: "1.2.0" },
     {
       instructions:
         "HabitBloom is the user's habit tracker. Each habit has a monthly goal (target number of completed days per month). " +
         "Use get_today before logging so you know what's pending. Dates are in the user's time zone. " +
         "Never log a habit as done unless the user said they did it. " +
         "Only rename, change, or delete habits and journal entries when the user asks for that specific change; " +
-        "before deleting, say which item will go and that it can't be undone.",
+        "delete_habit and delete_journal_entry preview first; show the user what would be lost (all-time, not just this month) " +
+        "and only call again with confirm: true after they agree. Deletes can't be undone.",
     },
   );
 
@@ -58,6 +59,7 @@ export function buildServer(store: HabitStore): McpServer {
               monthlyGoal: h.goal,
               doneThisMonth: s.done,
               currentStreak: store.streak(h, logs),
+              totalCheckIns: store.totalCheckIns(h, logs),
               doneToday: s.doneDates.includes(formatYMD(t)),
             };
           }),
@@ -178,18 +180,42 @@ export function buildServer(store: HabitStore): McpServer {
     {
       title: "Delete a habit",
       description:
-        "Permanently delete a habit and all its check-ins (journal entries are kept). This can't be undone. " +
+        "Two steps. First call WITHOUT confirm: nothing is deleted; it returns what would be lost (all-time check-ins, " +
+        "date range, linked journal entries). Show that to the user and get their yes. Then call again with confirm: true " +
+        "to permanently delete the habit and all its check-ins (journal entries are kept). This can't be undone. " +
         "Only use when the user explicitly asks to delete that habit. If several habits share a name, pass the id from list_habits.",
       inputSchema: {
         habit: z.string().min(1).describe("Habit id or exact name"),
+        confirm: z
+          .boolean()
+          .default(false)
+          .describe("false (default) = preview only. true = delete, only after the user has seen the preview and agreed."),
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
-    ({ habit }) =>
+    ({ habit, confirm }) =>
       safely(async () => {
         const h = await store.findHabit(habit);
+        const impact = await store.deletionImpact(h);
+        if (!confirm) {
+          return {
+            preview: true,
+            deleted: false,
+            habit: `${h.emoji} ${h.name}`,
+            id: h.id,
+            wouldRemove: impact,
+            next:
+              "Nothing was deleted. Tell the user exactly what would be lost (all-time check-ins, not just this month), " +
+              "and only if they agree, call delete_habit again with this id and confirm: true.",
+          };
+        }
         const { removedCheckIns } = await store.deleteHabit(h);
-        return { deleted: `${h.emoji} ${h.name}`, id: h.id, removedCheckIns };
+        return {
+          deleted: `${h.emoji} ${h.name}`,
+          id: h.id,
+          removedCheckIns,
+          keptJournalEntries: impact.linkedJournalEntries,
+        };
       }),
   );
 
@@ -313,16 +339,32 @@ export function buildServer(store: HabitStore): McpServer {
     {
       title: "Delete a journal entry",
       description:
-        "Permanently delete one journal entry by its id (from list_journal_entries). This can't be undone. " +
+        "Two steps. First call WITHOUT confirm: nothing is deleted; it returns the entry so the user can check it's the right one. " +
+        "Then call again with confirm: true to permanently delete it. This can't be undone. " +
         "Only use when the user explicitly asks to delete that entry.",
       inputSchema: {
         id: z.string().min(1).describe("Journal entry id, e.g. journal-1784...."),
+        confirm: z
+          .boolean()
+          .default(false)
+          .describe("false (default) = preview only. true = delete, only after the user has agreed."),
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     },
-    ({ id }) =>
+    ({ id, confirm }) =>
       safely(async () => {
-        const entry = await store.deleteJournal(id.trim());
+        const entryId = id.trim();
+        if (!confirm) {
+          const entry = (await store.journals()).find((j) => j.id === entryId);
+          if (!entry) throw new Error(`No journal entry with id "${entryId}". Use list_journal_entries to find it.`);
+          return {
+            preview: true,
+            deleted: false,
+            entry,
+            next: "Nothing was deleted. Show the user this entry and, only if they agree, call again with confirm: true.",
+          };
+        }
+        const entry = await store.deleteJournal(entryId);
         return { deleted: { id: entry.id, date: entry.date, notes: entry.notes.slice(0, 80) } };
       }),
   );

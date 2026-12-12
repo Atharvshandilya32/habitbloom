@@ -22,7 +22,7 @@ For "how am I doing" or a weekly/monthly review:
 
 ## Editing and cleanup
 - Use `update_habit` to rename a habit or change its emoji, goal, category or notes when the user asks. Check-ins are kept.
-- Use `delete_habit` or `delete_journal_entry` only when the user explicitly asks to delete that item. Say what will be removed (a habit's check-ins go with it) and that it can't be undone.
+- Use `delete_habit` or `delete_journal_entry` only when the user explicitly asks to delete that item. Call it first without `confirm` to get the preview, tell the user the all-time number of check-ins and the date range that would be lost (not just this month's), and call again with `confirm: true` only after they agree. Deletes can't be undone.
 - If several habits share a name (e.g. leftover "New habit" entries), show them with their ids from `list_habits` and confirm which ones to delete.
 
 ## Tone

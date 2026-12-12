@@ -1,6 +1,6 @@
 {
   "name": "habitbloom",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Check in on your HabitBloom habits, log what you did, and run weekly reviews from Claude.",
   "author": {
     "name": "Atharv (Zenith)"

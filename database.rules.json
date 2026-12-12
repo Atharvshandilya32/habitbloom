@@ -59,6 +59,13 @@
         ".write": "auth != null && (!data.exists() || data.val() === auth.uid)"
       }
     },
+    "mcpTokens": {
+      "$hash": {
+        ".read": false,
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && data.child('uid').val() === auth.uid && !newData.exists()))",
+        ".validate": "$hash.matches(/^[a-f0-9]{64}$/) && newData.hasChildren(['uid', 'createdAt'])"
+      }
+    },
     "notifications": {
       "$uid": {
         ".read": "$uid === auth.uid",

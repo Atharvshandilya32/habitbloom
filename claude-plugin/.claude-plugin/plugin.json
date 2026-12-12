@@ -1,0 +1,22 @@
+{
+  "name": "habitbloom",
+  "version": "1.0.0",
+  "description": "Check in on your HabitBloom habits, log what you did, and run weekly reviews from Claude.",
+  "author": {
+    "name": "Atharv (Zenith)"
+  },
+  "keywords": [
+    "habits",
+    "productivity",
+    "journal"
+  ],
+  "mcpServers": {
+    "habitbloom": {
+      "type": "http",
+      "url": "https://YOUR-HABITBLOOM-MCP-HOST/mcp",
+      "headers": {
+        "Authorization": "Bearer ${HABITBLOOM_TOKEN}"
+      }
+    }
+  }
+}

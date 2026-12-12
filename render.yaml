@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: habitbloom-mcp
+    runtime: node
+    rootDir: mcp-server
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false
+      - key: FIREBASE_DATABASE_URL
+        sync: false
+      - key: DEFAULT_TIMEZONE
+        value: Asia/Kolkata

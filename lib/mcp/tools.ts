@@ -22,12 +22,14 @@ async function safely<T>(fn: () => Promise<T>) {
 
 export function buildServer(store: HabitStore): McpServer {
   const server = new McpServer(
-    { name: "habitbloom", title: "HabitBloom", version: "1.0.0" },
+    { name: "habitbloom", title: "HabitBloom", version: "1.1.0" },
     {
       instructions:
         "HabitBloom is the user's habit tracker. Each habit has a monthly goal (target number of completed days per month). " +
         "Use get_today before logging so you know what's pending. Dates are in the user's time zone. " +
-        "Never log a habit as done unless the user said they did it.",
+        "Never log a habit as done unless the user said they did it. " +
+        "Only rename, change, or delete habits and journal entries when the user asks for that specific change; " +
+        "before deleting, say which item will go and that it can't be undone.",
     },
   );
 
@@ -144,6 +146,54 @@ export function buildServer(store: HabitStore): McpServer {
   );
 
   server.registerTool(
+    "update_habit",
+    {
+      title: "Edit a habit",
+      description:
+        "Change a habit's name, emoji, monthly goal, category, or notes. Only the fields you pass change; past check-ins are kept. " +
+        "Identify the habit by id or name; if several habits share a name, use the id from list_habits.",
+      inputSchema: {
+        habit: z.string().min(1).describe("Habit id or name"),
+        name: z.string().min(1).max(80).optional().describe("New name"),
+        emoji: z.string().max(8).optional().describe("New single emoji"),
+        monthly_goal: z.number().int().min(1).max(31).optional().describe("New target completed days per month"),
+        category: z.enum(CATEGORIES).optional(),
+        notes: z.string().max(500).optional().describe("New notes; an empty string clears them"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    ({ habit, name, emoji, monthly_goal, category, notes }) =>
+      safely(async () => {
+        if ([name, emoji, monthly_goal, category, notes].every((v) => v === undefined)) {
+          throw new Error("Nothing to change. Pass at least one of name, emoji, monthly_goal, category, notes.");
+        }
+        const h = await store.findHabit(habit);
+        const { before, after } = await store.updateHabit(h, { name, emoji, goal: monthly_goal, category, notes });
+        return { updated: after, previously: before };
+      }),
+  );
+
+  server.registerTool(
+    "delete_habit",
+    {
+      title: "Delete a habit",
+      description:
+        "Permanently delete a habit and all its check-ins (journal entries are kept). This can't be undone. " +
+        "Only use when the user explicitly asks to delete that habit. If several habits share a name, pass the id from list_habits.",
+      inputSchema: {
+        habit: z.string().min(1).describe("Habit id or exact name"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    ({ habit }) =>
+      safely(async () => {
+        const h = await store.findHabit(habit);
+        const { removedCheckIns } = await store.deleteHabit(h);
+        return { deleted: `${h.emoji} ${h.name}`, id: h.id, removedCheckIns };
+      }),
+  );
+
+  server.registerTool(
     "get_progress",
     {
       title: "Monthly progress",
@@ -219,6 +269,61 @@ export function buildServer(store: HabitStore): McpServer {
           habitId: h?.id,
         });
         return { saved: entry };
+      }),
+  );
+
+  server.registerTool(
+    "list_journal_entries",
+    {
+      title: "Read journal entries",
+      description:
+        "Read the user's journal entries, newest first, with mood, energy, wins, challenges and linked habit. " +
+        "Filter by date range or habit. Use this to spot patterns (e.g. low energy on gym days) when the user asks.",
+      inputSchema: {
+        from: z.string().optional().describe('Earliest date, YYYY-MM-DD, "today" or "yesterday"'),
+        to: z.string().optional().describe('Latest date, YYYY-MM-DD, "today" or "yesterday"'),
+        habit: z.string().optional().describe("Only entries linked to this habit (id or name)"),
+        limit: z.number().int().min(1).max(100).default(20).describe("Max entries to return (default 20)"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ from, to, habit, limit }) =>
+      safely(async () => {
+        const start = from ? formatYMD(parseDate(from, store.timeZone)) : undefined;
+        const end = to ? formatYMD(parseDate(to, store.timeZone)) : undefined;
+        const h = habit ? await store.findHabit(habit) : undefined;
+        const habits = await store.habits();
+        const names = new Map(habits.map((x) => [x.id, `${x.emoji} ${x.name}`]));
+        const matching = (await store.journals())
+          .filter((j) => (!start || j.date >= start) && (!end || j.date <= end) && (!h || j.habitId === h.id))
+          .sort((a, b) => (b.date === a.date ? b.id.localeCompare(a.id) : b.date.localeCompare(a.date)));
+        return {
+          total: matching.length,
+          showing: Math.min(limit, matching.length),
+          entries: matching.slice(0, limit).map((j) => ({
+            ...j,
+            habit: j.habitId ? (names.get(j.habitId) ?? "(deleted habit)") : undefined,
+          })),
+        };
+      }),
+  );
+
+  server.registerTool(
+    "delete_journal_entry",
+    {
+      title: "Delete a journal entry",
+      description:
+        "Permanently delete one journal entry by its id (from list_journal_entries). This can't be undone. " +
+        "Only use when the user explicitly asks to delete that entry.",
+      inputSchema: {
+        id: z.string().min(1).describe("Journal entry id, e.g. journal-1784...."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    ({ id }) =>
+      safely(async () => {
+        const entry = await store.deleteJournal(id.trim());
+        return { deleted: { id: entry.id, date: entry.date, notes: entry.notes.slice(0, 80) } };
       }),
   );
 

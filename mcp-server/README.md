@@ -6,7 +6,7 @@ Lets Claude read and update a user's HabitBloom data. It reads and writes the sa
 
 | Tool | What it does |
 |---|---|
-| `list_habits` | Habits with monthly goal, completions this month, streak, done today |
+| `list_habits` | Habits with monthly goal, completions this month, all-time check-ins, streak, done today |
 | `get_today` | Done vs pending for today (or another date) |
 | `log_habit` | Mark a habit done or undo it, by id or (partial) name |
 | `create_habit` | Add a habit |
@@ -14,10 +14,10 @@ Lets Claude read and update a user's HabitBloom data. It reads and writes the sa
 | `add_journal_entry` | Save a reflection, optionally linked to a habit |
 | `list_journal_entries` | Read journal entries, newest first, filtered by date range or habit |
 | `update_habit` | Rename a habit or change its emoji, monthly goal, category or notes (check-ins kept) |
-| `delete_habit` | Delete a habit and its check-ins, like the app's delete button (journal entries kept) |
-| `delete_journal_entry` | Delete one journal entry by id |
+| `delete_habit` | Two steps: preview what would be lost (all-time check-ins, date range, linked journals), then delete with `confirm: true` |
+| `delete_journal_entry` | Two steps: preview the entry, then delete with `confirm: true` |
 
-The two delete tools are marked `destructiveHint: true`, so Claude asks before running them, and the server instructions tell Claude to delete only on the user's explicit request. If several habits share a name, the tools refuse and list the ids so the right one can be picked.
+Both delete tools only preview unless called with `confirm: true`, so Claude has to show the user the full impact (across all months, not just the current one) before anything is removed. They're also marked `destructiveHint: true`, and the server instructions tell Claude to delete only on the user's explicit request. If several habits share a name, the tools refuse and list the ids so the right one can be picked.
 
 ## How auth works
 

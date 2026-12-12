@@ -165,19 +165,35 @@ try {
     await db.set("users/alice/habits/habit-dup2", { id: "habit-dup2", name: "New habit", emoji: "⭐", goal: 5 });
     const r = await call(c, "delete_habit", { habit: "New habit" });
     assert.ok(r.isError && r.text.includes("habit-dup1") && r.text.includes("habit-dup2"));
-    assert.equal((await call(c, "delete_habit", { habit: "habit-dup1" })).json.id, "habit-dup1");
-    assert.equal((await call(c, "delete_habit", { habit: "New habit" })).json.id, "habit-dup2", "now unique");
+    assert.equal((await call(c, "delete_habit", { habit: "habit-dup1", confirm: true })).json.id, "habit-dup1");
+    assert.equal((await call(c, "delete_habit", { habit: "New habit", confirm: true })).json.id, "habit-dup2", "now unique");
+  });
+
+  await test("delete_habit without confirm only previews, counting past months", async () => {
+    await call(c, "log_habit", { habit: "Drink water", date: "2025-03-04" });
+    const before = JSON.stringify((db.dump() as any).users.alice);
+    const p = await call(c, "delete_habit", { habit: "Drink water" });
+    assert.equal(p.json.preview, true);
+    assert.equal(p.json.deleted, false);
+    assert.equal(p.json.wouldRemove.totalCheckIns, 3);
+    assert.equal(p.json.wouldRemove.firstCheckIn, "2025-03-04");
+    assert.equal(p.json.wouldRemove.monthsWithCheckIns >= 2, true);
+    assert.equal(p.json.wouldRemove.linkedJournalEntries, 1);
+    assert.equal(JSON.stringify((db.dump() as any).users.alice), before, "nothing changed");
+    const listed = await call(c, "list_habits");
+    assert.equal(listed.json.habits.find((h: any) => h.id === "habit-1").totalCheckIns, 3);
   });
 
   await test("delete_habit removes habit, logs and timestamps but keeps journals", async () => {
-    const r = await call(c, "delete_habit", { habit: "Drink water" });
-    assert.equal(r.json.removedCheckIns, 2);
+    const r = await call(c, "delete_habit", { habit: "Drink water", confirm: true });
+    assert.equal(r.json.removedCheckIns, 3);
+    assert.equal(r.json.keptJournalEntries, 1);
     const alice = (db.dump() as any).users.alice;
     assert.equal(alice.habits["habit-1"], undefined);
     assert.ok(!Object.keys(alice.logs).some((k) => k.startsWith("habit-1_")));
     assert.equal(alice.habitLogsArray["habit-1"], undefined);
     assert.equal(Object.keys(alice.journals).length, 1, "journal kept");
-    assert.ok((await call(c, "delete_habit", { habit: "habit-9" })).isError, "can't delete bob's habit");
+    assert.ok((await call(c, "delete_habit", { habit: "habit-9", confirm: true })).isError, "can't delete bob's habit");
   });
 
   await test("list_journal_entries filters, sorts and names deleted habits", async () => {
@@ -195,9 +211,13 @@ try {
   await test("delete_journal_entry removes one entry", async () => {
     const { json } = await call(c, "list_journal_entries", { from: "yesterday", to: "yesterday" });
     const id = json.entries[0].id;
-    assert.equal((await call(c, "delete_journal_entry", { id })).json.deleted.id, id);
+    const p = await call(c, "delete_journal_entry", { id });
+    assert.equal(p.json.preview, true);
+    assert.equal(p.json.entry.notes, "Tired day");
+    assert.equal((await call(c, "list_journal_entries")).json.total, 2, "preview deletes nothing");
+    assert.equal((await call(c, "delete_journal_entry", { id, confirm: true })).json.deleted.id, id);
     assert.equal((await call(c, "list_journal_entries")).json.total, 1);
-    assert.ok((await call(c, "delete_journal_entry", { id })).isError, "second delete errors");
+    assert.ok((await call(c, "delete_journal_entry", { id, confirm: true })).isError, "second delete errors");
   });
 
   await test("bob's token only sees bob (array-shaped habits)", async () => {
@@ -209,7 +229,7 @@ try {
     assert.equal(u.json.updated.goal, 7);
     const bob = (db.dump() as any).users.bob;
     assert.ok(Array.isArray(bob.habits) && bob.habits[0].goal === 7, "array shape kept");
-    await call(b, "delete_habit", { habit: "habit-9" });
+    await call(b, "delete_habit", { habit: "habit-9", confirm: true });
     assert.equal((await call(b, "list_habits")).json.habits.length, 0);
     await b.close();
   });

@@ -184,6 +184,31 @@ export class HabitStore {
     return { before: habit, after };
   }
 
+  /** Everything that deleting this habit would remove or orphan, across all months. */
+  async deletionImpact(habit: Habit) {
+    const [logs, journals] = await Promise.all([this.logs(), this.journals()]);
+    const dates = Object.keys(logs)
+      .filter((k) => logs[k] && k.startsWith(`${habit.id}_`))
+      .map((k) => k.slice(habit.id.length + 1).split("_").map(Number))
+      .filter((p) => p.length === 3 && p.every(Number.isFinite))
+      .map(([y, m, d]) => formatYMD({ y, m, d }))
+      .sort();
+    const months = new Set(dates.map((d) => d.slice(0, 7)));
+    return {
+      totalCheckIns: dates.length,
+      firstCheckIn: dates[0],
+      lastCheckIn: dates[dates.length - 1],
+      monthsWithCheckIns: months.size,
+      linkedJournalEntries: journals.filter((j) => j.habitId === habit.id).length,
+    };
+  }
+
+  /** Total check-ins per habit id, across all time. */
+  totalCheckIns(habit: Habit, logs: Record<string, boolean>): number {
+    const prefix = `${habit.id}_`;
+    return Object.keys(logs).filter((k) => logs[k] && k.startsWith(prefix)).length;
+  }
+
   /** Deletes a habit and its check-ins, the same way the web app's delete button does. Journal entries are kept. */
   async deleteHabit(habit: Habit): Promise<{ removedCheckIns: number }> {
     const key = await this.keyOf("habits", habit.id);

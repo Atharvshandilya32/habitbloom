@@ -1,5 +1,5 @@
 import { createApp } from "./app.js";
-import { createFirebaseDb } from "./db.js";
+import { createFirebaseDb } from "../../lib/mcp/db.js";
 
 const port = Number(process.env.PORT ?? 8787);
 const defaultTimeZone = process.env.DEFAULT_TIMEZONE ?? "Asia/Kolkata";

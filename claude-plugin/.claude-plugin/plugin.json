@@ -13,7 +13,7 @@
   "mcpServers": {
     "habitbloom": {
       "type": "http",
-      "url": "https://YOUR-HABITBLOOM-MCP-HOST/mcp",
+      "url": "https://www.habitbloom.in/api/mcp",
       "headers": {
         "Authorization": "Bearer ${HABITBLOOM_TOKEN}"
       }

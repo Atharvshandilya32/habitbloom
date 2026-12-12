@@ -5,9 +5,9 @@ import type { AddressInfo } from "node:net";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createApp } from "../src/app.js";
-import { createMemoryDb } from "../src/db.js";
-import { hashToken } from "../src/auth.js";
-import { formatYMD, localMidnightMs, makeLogKey, todayIn, addDays } from "../src/dates.js";
+import { createMemoryDb } from "../../lib/mcp/db.js";
+import { hashToken } from "../../lib/mcp/auth.js";
+import { formatYMD, localMidnightMs, makeLogKey, todayIn, addDays } from "../../lib/mcp/dates.js";
 
 const TZ = "Asia/Kolkata";
 const TOKEN = "hb_" + "A".repeat(43);

@@ -1,9 +1,9 @@
 import express, { type Request, type Response } from "express";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import type { Db } from "./db.js";
-import { createRateLimiter, resolveToken } from "./auth.js";
-import { HabitStore } from "./habitStore.js";
-import { buildServer } from "./tools.js";
+import type { Db } from "../../lib/mcp/db.js";
+import { createRateLimiter, resolveToken } from "../../lib/mcp/auth.js";
+import { HabitStore } from "../../lib/mcp/habitStore.js";
+import { buildServer } from "../../lib/mcp/tools.js";
 
 export function createApp(db: Db, opts: { defaultTimeZone: string }) {
   const app = express();

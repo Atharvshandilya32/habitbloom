@@ -100,7 +100,8 @@ export class HabitStore {
     if (partial.length === 1) return partial[0];
     const names = habits.map((h) => `${h.emoji} ${h.name}`).join(", ") || "(none yet)";
     if (partial.length > 1) {
-      throw new Error(`"${query}" matches several habits: ${partial.map((h) => h.name).join(", ")}. Be more specific.`);
+      const options = partial.map((h) => `${h.emoji} ${h.name} (id: ${h.id})`).join(", ");
+      throw new Error(`"${query}" matches several habits: ${options}. Use the id to pick one.`);
     }
     throw new Error(`No habit matches "${query}". The user's habits are: ${names}`);
   }
@@ -144,6 +145,67 @@ export class HabitStore {
     };
     await this.db.set(this.path(`habits/${habit.id}`), habit);
     return habit;
+  }
+
+  /** The database key an item is stored under. RTDB lists can be arrays (index keys) or objects (id keys). */
+  private async keyOf(sub: "habits" | "journals", id: string): Promise<string | null> {
+    const raw = await this.db.get(this.path(sub));
+    if (!raw || typeof raw !== "object") return null;
+    for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+      if (value && typeof value === "object" && (value as { id?: string }).id === id) return key;
+    }
+    return null;
+  }
+
+  async updateHabit(
+    habit: Habit,
+    changes: { name?: string; emoji?: string; goal?: number; category?: string; notes?: string },
+  ): Promise<{ before: Habit; after: Habit }> {
+    const name = changes.name?.trim();
+    if (name !== undefined) {
+      if (!name) throw new Error("Name can't be empty.");
+      const habits = await this.habits();
+      if (habits.some((h) => h.id !== habit.id && h.name.trim().toLowerCase() === name.toLowerCase())) {
+        throw new Error(`A habit called "${name}" already exists.`);
+      }
+    }
+    const after: Habit = { ...habit };
+    if (name !== undefined) after.name = name;
+    if (changes.emoji !== undefined) after.emoji = changes.emoji.trim() || "⭐";
+    if (changes.goal !== undefined) after.goal = changes.goal;
+    if (changes.category !== undefined) after.category = changes.category;
+    if (changes.notes !== undefined) {
+      if (changes.notes.trim()) after.notes = changes.notes;
+      else delete after.notes;
+    }
+    const key = await this.keyOf("habits", habit.id);
+    if (key === null) throw new Error("That habit no longer exists.");
+    await this.db.set(this.path(`habits/${key}`), after);
+    return { before: habit, after };
+  }
+
+  /** Deletes a habit and its check-ins, the same way the web app's delete button does. Journal entries are kept. */
+  async deleteHabit(habit: Habit): Promise<{ removedCheckIns: number }> {
+    const key = await this.keyOf("habits", habit.id);
+    if (key === null) throw new Error("That habit no longer exists.");
+    const logs = await this.logs();
+    const logKeys = Object.keys(logs).filter((k) => k.startsWith(`${habit.id}_`));
+    await this.db.remove(this.path(`habits/${key}`));
+    for (const k of logKeys) await this.db.remove(this.path(`logs/${k}`));
+    await this.db.remove(this.path(`habitLogsArray/${habit.id}`));
+    return { removedCheckIns: logKeys.filter((k) => logs[k]).length };
+  }
+
+  async journals(): Promise<JournalEntry[]> {
+    return asList<JournalEntry>(await this.db.get(this.path("journals")));
+  }
+
+  async deleteJournal(id: string): Promise<JournalEntry> {
+    const entry = (await this.journals()).find((j) => j.id === id);
+    const key = entry ? await this.keyOf("journals", id) : null;
+    if (!entry || key === null) throw new Error(`No journal entry with id "${id}". Use list_journal_entries to find it.`);
+    await this.db.remove(this.path(`journals/${key}`));
+    return entry;
   }
 
   async addJournal(input: Omit<JournalEntry, "id">): Promise<JournalEntry> {

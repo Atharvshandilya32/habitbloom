@@ -69,8 +69,11 @@ try {
   await test("lists tools with annotations", async () => {
     const { tools } = await c.listTools();
     assert.deepEqual(tools.map((t) => t.name).sort(), [
-      "add_journal_entry", "create_habit", "get_progress", "get_today", "list_habits", "log_habit",
+      "add_journal_entry", "create_habit", "delete_habit", "delete_journal_entry", "get_progress", "get_today",
+      "list_habits", "list_journal_entries", "log_habit", "update_habit",
     ]);
+    const destructive = tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name).sort();
+    assert.deepEqual(destructive, ["delete_habit", "delete_journal_entry"]);
     assert.ok(tools.every((t) => t.annotations && typeof t.annotations.readOnlyHint === "boolean"));
   });
 
@@ -143,11 +146,71 @@ try {
     assert.ok(!("wins" in j), "no undefined fields written");
   });
 
+  await test("update_habit renames and changes goal, keeps check-ins", async () => {
+    const r = await call(c, "update_habit", { habit: "guitar", name: "Guitar practice", monthly_goal: 8, emoji: "🎶" });
+    assert.equal(r.json.updated.name, "Guitar practice");
+    assert.equal(r.json.previously.name, "Practice guitar");
+    const id = r.json.updated.id;
+    const alice = (db.dump() as any).users.alice;
+    assert.equal(alice.habits[id].goal, 8);
+    assert.equal(alice.logs[makeLogKey(id, yesterday)], true, "check-ins untouched");
+    assert.ok((await call(c, "update_habit", { habit: "guitar" })).isError, "no-op rejected");
+    assert.ok((await call(c, "update_habit", { habit: "guitar", name: "drink water" })).isError, "name clash rejected");
+    const cleared = await call(c, "update_habit", { habit: "guitar", notes: "" });
+    assert.ok(!("notes" in cleared.json.updated));
+  });
+
+  await test("ambiguous names list ids, and the id resolves it", async () => {
+    await db.set("users/alice/habits/habit-dup1", { id: "habit-dup1", name: "New habit", emoji: "⭐", goal: 5 });
+    await db.set("users/alice/habits/habit-dup2", { id: "habit-dup2", name: "New habit", emoji: "⭐", goal: 5 });
+    const r = await call(c, "delete_habit", { habit: "New habit" });
+    assert.ok(r.isError && r.text.includes("habit-dup1") && r.text.includes("habit-dup2"));
+    assert.equal((await call(c, "delete_habit", { habit: "habit-dup1" })).json.id, "habit-dup1");
+    assert.equal((await call(c, "delete_habit", { habit: "New habit" })).json.id, "habit-dup2", "now unique");
+  });
+
+  await test("delete_habit removes habit, logs and timestamps but keeps journals", async () => {
+    const r = await call(c, "delete_habit", { habit: "Drink water" });
+    assert.equal(r.json.removedCheckIns, 2);
+    const alice = (db.dump() as any).users.alice;
+    assert.equal(alice.habits["habit-1"], undefined);
+    assert.ok(!Object.keys(alice.logs).some((k) => k.startsWith("habit-1_")));
+    assert.equal(alice.habitLogsArray["habit-1"], undefined);
+    assert.equal(Object.keys(alice.journals).length, 1, "journal kept");
+    assert.ok((await call(c, "delete_habit", { habit: "habit-9" })).isError, "can't delete bob's habit");
+  });
+
+  await test("list_journal_entries filters, sorts and names deleted habits", async () => {
+    await call(c, "add_journal_entry", { notes: "Tired day", date: "yesterday", energy_level: 2 });
+    const all = await call(c, "list_journal_entries");
+    assert.equal(all.json.total, 2);
+    assert.equal(all.json.entries[0].date, formatYMD(today), "newest first");
+    assert.equal(all.json.entries[0].habit, "(deleted habit)");
+    const onlyYesterday = await call(c, "list_journal_entries", { from: "yesterday", to: "yesterday" });
+    assert.equal(onlyYesterday.json.total, 1);
+    assert.equal(onlyYesterday.json.entries[0].energyLevel, 2);
+    assert.equal((await call(c, "list_journal_entries", { limit: 1 })).json.showing, 1);
+  });
+
+  await test("delete_journal_entry removes one entry", async () => {
+    const { json } = await call(c, "list_journal_entries", { from: "yesterday", to: "yesterday" });
+    const id = json.entries[0].id;
+    assert.equal((await call(c, "delete_journal_entry", { id })).json.deleted.id, id);
+    assert.equal((await call(c, "list_journal_entries")).json.total, 1);
+    assert.ok((await call(c, "delete_journal_entry", { id })).isError, "second delete errors");
+  });
+
   await test("bob's token only sees bob (array-shaped habits)", async () => {
     const b = await connect(OTHER);
     const r = await call(b, "list_habits");
     assert.equal(r.json.habits.length, 1);
     assert.equal(r.json.habits[0].name, "Bob's secret habit");
+    const u = await call(b, "update_habit", { habit: "secret", monthly_goal: 7 });
+    assert.equal(u.json.updated.goal, 7);
+    const bob = (db.dump() as any).users.bob;
+    assert.ok(Array.isArray(bob.habits) && bob.habits[0].goal === 7, "array shape kept");
+    await call(b, "delete_habit", { habit: "habit-9" });
+    assert.equal((await call(b, "list_habits")).json.habits.length, 0);
     await b.close();
   });
 

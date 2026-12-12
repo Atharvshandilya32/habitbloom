@@ -12,8 +12,12 @@ Lets Claude read and update a user's HabitBloom data. It reads and writes the sa
 | `create_habit` | Add a habit |
 | `get_progress` | Month summary: per-habit %, strongest, weakest |
 | `add_journal_entry` | Save a reflection, optionally linked to a habit |
+| `list_journal_entries` | Read journal entries, newest first, filtered by date range or habit |
+| `update_habit` | Rename a habit or change its emoji, monthly goal, category or notes (check-ins kept) |
+| `delete_habit` | Delete a habit and its check-ins, like the app's delete button (journal entries kept) |
+| `delete_journal_entry` | Delete one journal entry by id |
 
-There's no delete tool on purpose, so Claude can't wipe data.
+The two delete tools are marked `destructiveHint: true`, so Claude asks before running them, and the server instructions tell Claude to delete only on the user's explicit request. If several habits share a name, the tools refuse and list the ids so the right one can be picked.
 
 ## How auth works
 

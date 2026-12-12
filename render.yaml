@@ -1,0 +1,18 @@
+# Optional standalone fallback if you ever move the MCP server off Vercel.
+# By default, HabitBloom hosts the MCP server directly on Vercel at /api/mcp.
+services:
+  - type: web
+    name: habitbloom-mcp
+    runtime: node
+    rootDir: mcp-server
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false
+      - key: FIREBASE_DATABASE_URL
+        sync: false
+      - key: DEFAULT_TIMEZONE
+        value: Asia/Kolkata

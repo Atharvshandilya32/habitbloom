@@ -28,6 +28,7 @@ import { UserPlan, getUserPlan } from '../../../lib/featureAccess';
 import { CreditCard } from 'lucide-react';
 import { toast } from 'sonner';
 import { useFeatureFlags } from '../../../lib/FeatureFlagContext';
+import ClaudeConnectCard from './ClaudeConnectCard';
 
 interface SettingsViewProps {
   user: FirebaseUser | null;
@@ -298,6 +299,7 @@ export default function SettingsView({
                   HabitBloom guarantees complete data privacy. Your data remains strictly within your browser and your private Firebase RTDB container.
                 </p>
               </div>
+              <ClaudeConnectCard user={user} />
             </div>
           )}
 

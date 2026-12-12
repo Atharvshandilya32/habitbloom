@@ -1,0 +1,226 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { CATEGORIES, HabitStore, MOODS } from "./habitStore.js";
+import { compareYMD, formatYMD, parseDate } from "./dates.js";
+
+const text = (value: unknown) => ({
+  content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }],
+});
+
+const fail = (err: unknown) => ({
+  isError: true,
+  content: [{ type: "text" as const, text: err instanceof Error ? err.message : String(err) }],
+});
+
+async function safely<T>(fn: () => Promise<T>) {
+  try {
+    return text(await fn());
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+export function buildServer(store: HabitStore): McpServer {
+  const server = new McpServer(
+    { name: "habitbloom", title: "HabitBloom", version: "1.0.0" },
+    {
+      instructions:
+        "HabitBloom is the user's habit tracker. Each habit has a monthly goal (target number of completed days per month). " +
+        "Use get_today before logging so you know what's pending. Dates are in the user's time zone. " +
+        "Never log a habit as done unless the user said they did it.",
+    },
+  );
+
+  server.registerTool(
+    "list_habits",
+    {
+      title: "List habits",
+      description:
+        "List the user's habits with id, emoji, category, monthly goal, completions this month, current streak, and whether it's done today.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    () =>
+      safely(async () => {
+        const [habits, logs] = await Promise.all([store.habits(), store.logs()]);
+        const t = store.today();
+        return {
+          today: formatYMD(t),
+          habits: habits.map((h) => {
+            const s = store.monthStats(h, logs, t.y, t.m);
+            return {
+              id: h.id,
+              name: h.name,
+              emoji: h.emoji,
+              category: h.category,
+              monthlyGoal: h.goal,
+              doneThisMonth: s.done,
+              currentStreak: store.streak(h, logs),
+              doneToday: s.doneDates.includes(formatYMD(t)),
+            };
+          }),
+        };
+      }),
+  );
+
+  server.registerTool(
+    "get_today",
+    {
+      title: "Today's habits",
+      description: "Show which habits are done and which are still pending today (or another date).",
+      inputSchema: {
+        date: z.string().optional().describe('YYYY-MM-DD, "today" or "yesterday". Defaults to today.'),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ date }) =>
+      safely(async () => {
+        const day = parseDate(date, store.timeZone);
+        const [habits, logs] = await Promise.all([store.habits(), store.logs()]);
+        const key = formatYMD(day);
+        type Item = { id: string; name: string; streak: number };
+        const done: Item[] = [];
+        const pending: Item[] = [];
+        for (const h of habits) {
+          const s = store.monthStats(h, logs, day.y, day.m);
+          const item = { id: h.id, name: `${h.emoji} ${h.name}`, streak: store.streak(h, logs) };
+          (s.doneDates.includes(key) ? done : pending).push(item);
+        }
+        return { date: key, completed: `${done.length}/${habits.length}`, done, pending };
+      }),
+  );
+
+  server.registerTool(
+    "log_habit",
+    {
+      title: "Log a habit",
+      description:
+        "Mark a habit as done (or undo it) for a day. Identify the habit by id or name; partial names work if unambiguous. Only use when the user says they did (or didn't do) it.",
+      inputSchema: {
+        habit: z.string().min(1).describe("Habit id or name, e.g. 'meditation'"),
+        date: z.string().optional().describe('YYYY-MM-DD, "today" or "yesterday". Defaults to today. Future dates are rejected.'),
+        done: z.boolean().default(true).describe("true to mark done, false to undo"),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    ({ habit, date, done }) =>
+      safely(async () => {
+        const day = parseDate(date, store.timeZone);
+        const h = await store.findHabit(habit);
+        const { changed } = await store.setDone(h, day, done);
+        const logs = await store.logs();
+        const s = store.monthStats(h, logs, day.y, day.m);
+        return {
+          habit: `${h.emoji} ${h.name}`,
+          date: formatYMD(day),
+          status: done ? "done" : "not done",
+          changed,
+          note: changed ? undefined : "It was already in that state.",
+          monthProgress: `${s.done}/${s.goal} (${s.pct}%)`,
+          currentStreak: store.streak(h, logs),
+        };
+      }),
+  );
+
+  server.registerTool(
+    "create_habit",
+    {
+      title: "Create a habit",
+      description: "Add a new habit to the user's HabitBloom.",
+      inputSchema: {
+        name: z.string().min(1).max(80),
+        emoji: z.string().max(8).optional().describe("Single emoji, e.g. 🏃"),
+        monthly_goal: z.number().int().min(1).max(31).optional().describe("Target completed days per month (default 20)"),
+        category: z.enum(CATEGORIES).optional(),
+        notes: z.string().max(500).optional(),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    ({ name, emoji, monthly_goal, category, notes }) =>
+      safely(async () => {
+        const h = await store.createHabit({ name, emoji, goal: monthly_goal, category, notes });
+        return { created: h };
+      }),
+  );
+
+  server.registerTool(
+    "get_progress",
+    {
+      title: "Monthly progress",
+      description:
+        "Per-habit progress for a month: completed days vs monthly goal, completion %, streaks, plus the strongest and weakest habit.",
+      inputSchema: {
+        month: z
+          .string()
+          .regex(/^\d{4}-\d{1,2}$/)
+          .optional()
+          .describe("YYYY-MM. Defaults to the current month."),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ month }) =>
+      safely(async () => {
+        const t = store.today();
+        const [y, m] = month ? month.split("-").map(Number) : [t.y, t.m];
+        if (m < 1 || m > 12) throw new Error("Month must be 01-12.");
+        const [habits, logs] = await Promise.all([store.habits(), store.logs()]);
+        const rows = habits.map((h) => {
+          const s = store.monthStats(h, logs, y, m);
+          return {
+            name: `${h.emoji} ${h.name}`,
+            done: s.done,
+            goal: s.goal,
+            pct: s.pct,
+            currentStreak: store.streak(h, logs),
+            daysDone: s.doneDates,
+          };
+        });
+        const sorted = [...rows].sort((a, b) => b.pct - a.pct);
+        const totalDone = rows.reduce((n, r) => n + r.done, 0);
+        const totalGoal = rows.reduce((n, r) => n + r.goal, 0);
+        return {
+          month: `${y}-${String(m).padStart(2, "0")}`,
+          overall: totalGoal ? `${Math.round((totalDone / totalGoal) * 100)}% of monthly goals` : "no habits",
+          strongest: sorted[0]?.name,
+          weakest: sorted.length > 1 ? sorted[sorted.length - 1].name : undefined,
+          habits: rows,
+        };
+      }),
+  );
+
+  server.registerTool(
+    "add_journal_entry",
+    {
+      title: "Add journal entry",
+      description: "Save a reflection to the user's HabitBloom journal, optionally linked to a habit.",
+      inputSchema: {
+        notes: z.string().min(1).max(4000),
+        mood: z.enum(MOODS).optional(),
+        energy_level: z.number().int().min(1).max(5).optional(),
+        wins: z.string().max(1000).optional(),
+        challenges: z.string().max(1000).optional(),
+        habit: z.string().optional().describe("Habit id or name to link the entry to"),
+        date: z.string().optional().describe('YYYY-MM-DD, "today" or "yesterday". Defaults to today.'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    ({ notes, mood, energy_level, wins, challenges, habit, date }) =>
+      safely(async () => {
+        const day = parseDate(date, store.timeZone);
+        if (compareYMD(day, store.today()) > 0) throw new Error("Can't journal for a future date.");
+        const h = habit ? await store.findHabit(habit) : undefined;
+        const entry = await store.addJournal({
+          date: formatYMD(day),
+          notes,
+          mood,
+          energyLevel: energy_level,
+          wins,
+          challenges,
+          habitId: h?.id,
+        });
+        return { saved: entry };
+      }),
+  );
+
+  return server;
+}

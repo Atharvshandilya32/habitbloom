@@ -8,6 +8,8 @@ import { isValidTimeZone } from "./dates.js";
 
 export const TOKEN_PATTERN = /^hb_[A-Za-z0-9_-]{32,128}$/;
 
+export const LAST_USED_RESOLUTION_MS = 5 * 60_000;
+
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
@@ -20,10 +22,21 @@ export interface TokenOwner {
 export async function resolveToken(db: Db, header: string | undefined, fallbackTz: string): Promise<TokenOwner | null> {
   const token = header?.match(/^Bearer\s+(\S+)$/i)?.[1];
   if (!token || !TOKEN_PATTERN.test(token)) return null;
-  const record = (await db.get(`mcpTokens/${hashToken(token)}`)) as
-    | { uid?: string; timezone?: string; revoked?: boolean }
+  const hash = hashToken(token);
+  const record = (await db.get(`mcpTokens/${hash}`)) as
+    | { uid?: string; timezone?: string; revoked?: boolean; lastUsedAt?: number }
     | null;
   if (!record?.uid || record.revoked) return null;
+  // Lets the user see in HabitBloom when Claude last connected (mcpTokens isn't readable from the
+  // browser, so it's mirrored under the user). Written at most every 5 minutes; a failed write
+  // never fails the request.
+  const now = Date.now();
+  if (typeof record.lastUsedAt !== "number" || now - record.lastUsedAt > LAST_USED_RESOLUTION_MS) {
+    await Promise.all([
+      db.set(`mcpTokens/${hash}/lastUsedAt`, now),
+      db.set(`users/${record.uid}/mcpTokenLastUsedAt`, now),
+    ]).catch(() => {});
+  }
   const timeZone = record.timezone && isValidTimeZone(record.timezone) ? record.timezone : fallbackTz;
   return { uid: record.uid, timeZone };
 }

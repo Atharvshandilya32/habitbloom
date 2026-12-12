@@ -5,6 +5,8 @@ export interface Db {
   get(path: string): Promise<unknown>;
   set(path: string, value: unknown): Promise<void>;
   remove(path: string): Promise<void>;
+  /** Atomic multi-path write under `path`: each key is a relative path, null deletes it. */
+  update(path: string, values: Record<string, unknown>): Promise<void>;
 }
 
 /** Firebase Realtime Database via the Admin SDK (bypasses security rules, so every path is scoped to the token's uid). */
@@ -32,6 +34,9 @@ export async function createFirebaseDb(): Promise<Db> {
     async remove(path) {
       await rtdb.ref(path).remove();
     },
+    async update(path, values) {
+      if (Object.keys(values).length) await rtdb.ref(path).update(values);
+    },
   };
 }
 
@@ -40,7 +45,7 @@ export function createMemoryDb(initial: Record<string, unknown> = {}): Db & { du
   const root: Record<string, unknown> = structuredClone(initial);
   const parts = (p: string) => p.split("/").filter(Boolean);
 
-  return {
+  const db: Db & { dump(): unknown } = {
     dump: () => root,
     async get(path) {
       let node: unknown = root;
@@ -68,5 +73,15 @@ export function createMemoryDb(initial: Record<string, unknown> = {}): Db & { du
       }
       delete node[ks[ks.length - 1]];
     },
+    async update(path, values) {
+      // Validate everything first so a bad key changes nothing, like RTDB.
+      const entries = Object.entries(values).map(([k, v]) => [`${path}/${k}`, v] as const);
+      for (const [p] of entries) if (!parts(p).length) throw new Error("Invalid update path");
+      for (const [p, v] of entries) {
+        if (v === null) await db.remove(p);
+        else await db.set(p, v);
+      }
+    },
   };
+  return db;
 }

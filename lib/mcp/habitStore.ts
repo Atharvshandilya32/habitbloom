@@ -215,9 +215,13 @@ export class HabitStore {
     if (key === null) throw new Error("That habit no longer exists.");
     const logs = await this.logs();
     const logKeys = Object.keys(logs).filter((k) => k.startsWith(`${habit.id}_`));
-    await this.db.remove(this.path(`habits/${key}`));
-    for (const k of logKeys) await this.db.remove(this.path(`logs/${k}`));
-    await this.db.remove(this.path(`habitLogsArray/${habit.id}`));
+    // One atomic multi-path write: the habit, its check-ins and its timestamp index go together or not at all.
+    const changes: Record<string, null> = {
+      [`habits/${key}`]: null,
+      [`habitLogsArray/${habit.id}`]: null,
+    };
+    for (const k of logKeys) changes[`logs/${k}`] = null;
+    await this.db.update(`users/${this.uid}`, changes);
     return { removedCheckIns: logKeys.filter((k) => logs[k]).length };
   }
 

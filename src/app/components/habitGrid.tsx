@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { Plus, Trash2, Check, Pencil, X, Sparkles, Flame, Search, StickyNote, Activity } from 'lucide-react';
 import { toast } from 'sonner';
 import { Habit, HabitLog, HABIT_CATEGORIES } from '../../../lib/habitTypes';
@@ -21,6 +21,9 @@ export interface HabitGridProps {
   onDeleteHabit: (habitId: string) => void;
   onUpdateHabit: (habitId: string, updates: Partial<Habit>) => void;
 }
+
+const PLACEHOLDER_NAMES = new Set(['new habit']);
+const isPlaceholderName = (name: string) => PLACEHOLDER_NAMES.has(name.trim().toLowerCase());
 
 const getDayOfWeek = (year: number, month: number, day: number) => {
   const d = new Date(year, month - 1, day);
@@ -54,6 +57,10 @@ export default function HabitGrid({
   const [activeNotesHabitId, setActiveNotesHabitId] = useState<string | null>(null);
 
   const editNameRef = useRef<HTMLInputElement>(null);
+  // A habit just added with "Add Habit" opens straight in edit mode. If the user
+  // cancels without naming it, it's removed, so unnamed "New Habit" rows don't pile up.
+  const prevHabitIdsRef = useRef<Set<string> | null>(null);
+  const freshHabitIdRef = useRef<string | null>(null);
 
   const today = useMemo(() => new Date(), []);
   const todayDay =
@@ -85,8 +92,25 @@ export default function HabitGrid({
     setEditGoal(habit.goal);
     setEditCategory(habit.category || '🏃 Fitness');
     setEditNotes(habit.notes || '');
-    setTimeout(() => editNameRef.current?.focus(), 50);
+    setTimeout(() => {
+      editNameRef.current?.focus();
+      editNameRef.current?.select();
+    }, 50);
   };
+
+  useEffect(() => {
+    const ids = new Set(habits.map(h => h.id));
+    const prev = prevHabitIdsRef.current;
+    prevHabitIdsRef.current = ids;
+    if (!prev) return; // first render: existing habits, nothing was just added
+    const added = habits.filter(h => !prev.has(h.id));
+    if (added.length !== 1 || !isPlaceholderName(added[0].name)) return;
+    freshHabitIdRef.current = added[0].id;
+    setSearchQuery('');
+    setSelectedCategory('All');
+    startEdit(added[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [habits]);
 
   const saveEdit = (habitId: string) => {
     if (!editName.trim()) {
@@ -101,11 +125,24 @@ export default function HabitGrid({
       category: editCategory,
       notes: editNotes.trim(),
     });
+    if (freshHabitIdRef.current === habitId) freshHabitIdRef.current = null;
     setEditingId(null);
     toast.success('Habit updated');
   };
 
-  const cancelEdit = () => setEditingId(null);
+  const cancelEdit = () => {
+    const freshId = freshHabitIdRef.current;
+    if (freshId && freshId === editingId) {
+      freshHabitIdRef.current = null;
+      const habit = habits.find(h => h.id === freshId);
+      const hasCheckIns = Object.keys(logs).some(k => k.startsWith(`${freshId}_`) && logs[k]);
+      if (habit && isPlaceholderName(habit.name) && !hasCheckIns) {
+        onDeleteHabit(freshId);
+        toast('New habit discarded');
+      }
+    }
+    setEditingId(null);
+  };
 
   const handleToggle = (habitId: string, day: number) => {
     const cellKey = makeLogKey(habitId, year, month, day);
@@ -300,14 +337,15 @@ export default function HabitGrid({
                       <div className="space-y-2 py-1 min-w-[190px]">
                         <div className="flex gap-1.5">
                           <input
-                            ref={editNameRef}
                             value={editEmoji}
                             onChange={e => setEditEmoji(e.target.value)}
                             className="w-9 rounded-lg border border-slate-200 bg-white px-2 py-1 text-center text-xs"
                             maxLength={2}
                           />
                           <input
+                            ref={editNameRef}
                             value={editName}
+                            placeholder="Name your habit"
                             onChange={e => setEditName(e.target.value)}
                             onKeyDown={e => {
                               if (e.key === 'Enter') saveEdit(habit.id);

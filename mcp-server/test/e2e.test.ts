@@ -77,6 +77,16 @@ try {
     assert.ok(tools.every((t) => t.annotations && typeof t.annotations.readOnlyHint === "boolean"));
   });
 
+  await test("records when the token was last used, for the user to see", async () => {
+    const d = db.dump() as any;
+    const t = d.mcpTokens[hashToken(TOKEN)].lastUsedAt;
+    assert.equal(typeof t, "number");
+    assert.ok(Date.now() - t < 60_000);
+    assert.equal(d.users.alice.mcpTokenLastUsedAt, t, "mirrored under the user");
+    await call(c, "get_today");
+    assert.equal((db.dump() as any).mcpTokens[hashToken(TOKEN)].lastUsedAt, t, "not rewritten on every request");
+  });
+
   await test("list_habits shows only this user's habits", async () => {
     const r = await call(c, "list_habits");
     assert.equal(r.json.habits.length, 2);
